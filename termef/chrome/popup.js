@@ -196,7 +196,7 @@ jQuery('#query').click( async () => {
     jQuery.ajax( "https://terminologie.finances.gouv.fr/search/infobox" + query,
 		 {
 		     success: (data, textStatus, jqXHR ) => {
-			 // console.log( data );
+			 console.log( data );
 			 let resp = infobox( data );
 			 jQuery('#infobox').val( resp );
 			 chrome.storage.sync.set({ 'color': resp });
@@ -206,21 +206,4 @@ jQuery('#query').click( async () => {
 			 jQuery('#infobox').val( "TerMef inaccessible!" );
 		     }
 		 });
-    // chrome.scripting.executeScript(
-    // 	{
-    // 	    target: {tabId: tab.id},
-    // 	    files: ['jquery-3.6.0.min.js']
-    // 	},
-    // 	function () {
-    // 	    chrome.scripting.executeScript({
-    // 		target: { tabId: tab.id },
-    // 		function: setInfoboxText });
-    // 	});
 });
-
-			  
-// function setInfoboxText(){
-//     chrome.storage.sync.get("color", ({ color }) => {
-// 	jQuery('#infobox').val( color );
-//     });
-// }
