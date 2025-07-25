@@ -1,6 +1,6 @@
 // Termef API types update -- Wednesday, July 23, 2025
 // Chrome variant
-let termefselection;
+let  termefselection;
 
 // Instantiates <ul/> into a jstree and bind events
 const initfill = () => {
@@ -21,7 +21,7 @@ const initfill = () => {
 
 
 // Finds related terms
-const related = (uri) => {
+const get_related = (uri) => {
     console.log( uri );
     return new Promise( (resolve) => {
 	jQuery.ajax( "https://terminologie.finances.gouv.fr/topics?appLang=fr-FR&dataLang=FR&restrictToVocab=false&uri=" + uri,
@@ -38,23 +38,40 @@ const related = (uri) => {
     });
 }
 
-const tree_related = (res) => {
-    let rels;
-    let i;
-    let tree_str = "";
-    let v = res['properties'].find( prop => prop['propName'].includes( 'Concept' ) );
-    if( undefined != v ){
-	rels = v[ 'propValues' ][0][ 'propValues' ];
-	// console.log( rels );
-	for( i in rels ){
-	    tree_str += "<li>" + rels[i]['display'] + "</li>";
+
+const subtree_related = async (uri) => {
+    let idn;
+    let asso;
+    let subsubtree = "";
+    let query = uri.substring(0, uri.length - 1);
+    let data = await jQuery.ajax(
+	{ url: "https://terminologie.finances.gouv.fr/topics?appLang=fr-FR&dataLang=FR&restrictToVocab=false&uri=" + query
+	});
+    let assoc = data["properties"].find( prop => prop['propName'] == "Concept associé" );
+    // console.log( assoc );
+    if( assoc ){
+	asso = assoc['propValues'].find( prop => prop['propName'] == "associé" );
+	if( asso ){
+	    subsubtree = "<li>Voir aussi: <ul>";
+	    for( idn in asso['propValues'] ){
+		subsubtree += `<li data-jstree='{"icon":"images/linkto.png"}' href="https://terminologie.finances.gouv.fr/index#Concept:tab=graph;uri=${asso['propValues'][idn]['uri']};">${asso['propValues'][idn]['display']}</li>`;
+		// console.log( "cf.", asso['propValues'][idn]['display'] );
+	    }
+	    subsubtree += "</ul></li>";
 	}
     }
-    return tree_str;
+    // console.log( subsubtree );
+    return subsubtree;
 }
 
-const infobox_subtree = ( term ) => {
-    let subtree = `<li data-jstree='{"icon":"images/blank.png"}'><b>${term['name']}</b></li>`;
+const dpjo_to_url = ( dpjo ) => {
+    let d = dpjo.split('/');
+    let url = d.reverse().join('/');
+    return `https://www.legifrance.gouv.fr/jorf/jo/${url}`;
+}
+
+const infobox_subtree = async ( term ) => {
+    let subtree = `<li data-jstree='{"icon":"images/linkto.png"}' href="${term['url']} data-jstree='{"icon":"images/blank.png"}'><b>${term['name']}</b></li>`;
     let idn, idp;
     // Domains
     subtree += '<li>Domaines<ul>';
@@ -63,7 +80,7 @@ const infobox_subtree = ( term ) => {
 	for( idp in term['domn'][idn] ){
 	    domains.push( term['domn'][idn][idp]['name'] );
 	}
-	let s_domain = `<li data-jstree='{"icon":"images/blank.png"}'>${domains.join(' > ')}</li>`;
+	let s_domain = `<li data-jstree='{"icon":"images/linkto.png"}' href="${ term['domn'][idn][0]['value'] } data-jstree='{"icon":"images/blank.png"}'>${domains.join(' > ')}</li>`;
 	subtree += s_domain;
     }
     subtree += '</ul></li>';
@@ -84,6 +101,21 @@ const infobox_subtree = ( term ) => {
 	    subtree += `<li data-jstree='{"icon":"images/blank.png"}'>${term['note']['values'][idn]}</li>`;
 	}
 	subtree += '</ul></li>';
+    }
+    // Additional data
+    if( undefined!= term['eetr'] ){
+	subtree += `<li data-jstree='{"icon":"images/blank.png"}'>Équivalent étranger: ${term['eetr']['values'].join()}</li>`;
+    }
+    if( undefined!= term['dpjo'] ){
+	subtree += `<li data-jstree='{"icon":"images/linkto.png"}'  href="${dpjo_to_url(term['dpjo']['values'][0])}">Date de parution au JO: ${term['dpjo']['values'].join()}</li>`;
+    }
+    if( undefined!= term['srce'] ){
+	subtree += `<li data-jstree='{"icon":"images/blank.png"}'>Source: ${term['srce']['values'].join()}</li>`;
+    }
+    //
+    let uri = term['url'].split( "uri=" )[1];
+    if( undefined != uri ){
+	subtree += await subtree_related( uri );
     }
     return subtree;
 }
@@ -107,25 +139,30 @@ const infobox = async ( data ) => {
 	let t_att_eetr = data['items'][idn]["attributes"].find( att => att['attribute'] == "Équivalent étranger" );
 	let t_att_dpjo = data['items'][idn]["attributes"].find( att => att['attribute'] == "Date de parution au JO" );
 	let t_att_srce = data['items'][idn]["attributes"].find( att => att['attribute'] == "Source" );
+
 	// Filter
 	if( undefined != t_att_name &&
 	    undefined != t_att_domn && t_att_domn["values"].length > 0 &&
 	    undefined != t_att_defn
 	  ){
-	    data_by_domains.push( {
-		'name': t_att_name["values"][0],
-		'domn': t_att_domn["values"],
-		'defn': t_att_defn["values"][0],
-		'urls': t_att_urls,
-		'url' : t_url,
-		'abbr': t_att_abbr,
-		'fabb': t_att_fabb,
-		'empl': t_att_empl,
-		'note': t_att_note,
-		'eetr': t_att_eetr,
-		'dpjo': t_att_dpjo,
-		'srce': t_att_srce
-	    } );
+	    // Filter by top domain according to `termefselection`
+	    if( 0 == termefselection.length ||
+		termefselection.includes( t_att_domn["values"][0][0]['name'] ) ){
+		data_by_domains.push( {
+		    'name': t_att_name["values"][0],
+		    'domn': t_att_domn["values"],
+		    'defn': t_att_defn["values"][0],
+		    'urls': t_att_urls,
+		    'url' : t_url,
+		    'abbr': t_att_abbr,
+		    'fabb': t_att_fabb,
+		    'empl': t_att_empl,
+		    'note': t_att_note,
+		    'eetr': t_att_eetr,
+		    'dpjo': t_att_dpjo,
+		    'srce': t_att_srce
+		} );
+	    }
 	}
     }
     console.log( data_by_domains );
@@ -143,10 +180,9 @@ const infobox = async ( data ) => {
 	if( undefined!= data_by_domains[idn]['name'] ){
 	    resp += `<li href="${data_by_domains[idn]['url']}"><a href="${data_by_domains[idn]['url']}">${data_by_domains[idn]['domn'][0][0]['name']}: ${data_by_domains[idn]['name']}</a>`;
 	    // Subtree for a term
-	    resp += `<ul>${infobox_subtree( data_by_domains[idn] )}</ul></li>`;
+	    resp += `<ul>${await infobox_subtree( data_by_domains[idn] )}</ul></li>`;
 	}
     }
-
     resp += '</ul>';
     // console.log( resp );
     jQuery('#jstree_demo_div').jstree('destroy');
@@ -158,13 +194,37 @@ const infobox = async ( data ) => {
 };
 
 //----------------------------------------------------------------------------------------------
+// Forget about saving last tree as it is likely too long for chrome.storage!
+
+// function getData(sKey) {
+//   return new Promise(function(resolve, reject) {
+//     chrome.storage.local.get(sKey, function(items) {
+//       if (chrome.runtime.lastError) {
+//         console.error(chrome.runtime.lastError.message);
+//         reject(chrome.runtime.lastError.message);
+//       } else {
+//         resolve(items[sKey]);
+//       }
+//     });
+//   });
+// }
+
+
+// getData('color').then(function(item) {
+//     console.log(item);
+// });
+
 // Set up default HTML (see `background.js') or result of last query
-chrome.storage.sync.get("color", ({ color }) => {
-    jQuery('#jstree_demo_div').empty();
-    jQuery('#jstree_demo_div').append(color);
-    jQuery( initfill() );
-    // jQuery('#infobox').val( color );
-});
+// chrome.storage.sync.get("color", 
+//     (data) => {
+// 	console.log( data );
+// 	jQuery('#jstree_demo_div').empty();
+// 	jQuery('#jstree_demo_div').append(data.color);
+// 	jQuery( initfill() );
+// 	// jQuery('#infobox').val( color );
+//     });
+
+
 
 chrome.storage.sync.get( 'termefselection', (data) => {
     // Set global
@@ -196,8 +256,14 @@ jQuery('#query').click( async () => {
 		     success: (data, textStatus, jqXHR ) => {
 			 console.log( data );
 			 let resp = infobox( data );
-			 jQuery('#infobox').val( resp );
-			 chrome.storage.sync.set({ 'color': resp });
+			 // chrome.storage.sync.set({ 'color': resp }).then(
+			 //     () => {
+			 // 	 console.log( "Set color" );
+			 // 	 chrome.storage.sync.get(["color"]).then((result) => {
+			 // 	     console.log( result );
+			 // 	 });
+			 //     }
+			 // );
 		     },
 		     error: ( jqXHR, textStatus, errorThrown ) => {
 			 console.log( errorThrown );

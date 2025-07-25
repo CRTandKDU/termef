@@ -1,8 +1,10 @@
-// Termef API types update -- Wednesday, July 23, 2025
-// Chrome variant
+// Chrome variant of the experimental TerMef extension
+// Author: J.-M. Chauvet
+// Versions:
+//     Termef API types update -- Wednesday, July 23, 2025
 let  termefselection;
 
-// Instantiates <ul/> into a jstree and bind events
+// Instantiating <ul/> into a jstree and binding events (double-clicks on item line)
 const initfill = () => {
     jQuery('#jstree_demo_div')
 	.jstree()
@@ -19,9 +21,8 @@ const initfill = () => {
 	});
 };
 
-
-// Finds related terms
-const related = (uri) => {
+// Finding related terms
+const get_related = (uri) => {
     console.log( uri );
     return new Promise( (resolve) => {
 	jQuery.ajax( "https://terminologie.finances.gouv.fr/topics?appLang=fr-FR&dataLang=FR&restrictToVocab=false&uri=" + uri,
@@ -38,23 +39,42 @@ const related = (uri) => {
     });
 }
 
-const tree_related = (res) => {
-    let rels;
-    let i;
-    let tree_str = "";
-    let v = res['properties'].find( prop => prop['propName'].includes( 'Concept' ) );
-    if( undefined != v ){
-	rels = v[ 'propValues' ][0][ 'propValues' ];
-	// console.log( rels );
-	for( i in rels ){
-	    tree_str += "<li>" + rels[i]['display'] + "</li>";
+// Building the HTML subtree of related terms
+const subtree_related = async (uri) => {
+    let idn;
+    let asso;
+    let subsubtree = "";
+    let query = uri.substring(0, uri.length - 1);
+    let data = await jQuery.ajax(
+	{ url: "https://terminologie.finances.gouv.fr/topics?appLang=fr-FR&dataLang=FR&restrictToVocab=false&uri=" + query
+	});
+    let assoc = data["properties"].find( prop => prop['propName'] == "Concept associé" );
+    // console.log( assoc );
+    if( assoc ){
+	asso = assoc['propValues'].find( prop => prop['propName'] == "associé" );
+	if( asso ){
+	    subsubtree = "<li>Voir aussi: <ul>";
+	    for( idn in asso['propValues'] ){
+		subsubtree += `<li data-jstree='{"icon":"images/linkto.png"}' href="https://terminologie.finances.gouv.fr/index#Concept:tab=graph;uri=${asso['propValues'][idn]['uri']};">${asso['propValues'][idn]['display']}</li>`;
+		// console.log( "cf.", asso['propValues'][idn]['display'] );
+	    }
+	    subsubtree += "</ul></li>";
 	}
     }
-    return tree_str;
+    // console.log( subsubtree );
+    return subsubtree;
 }
 
-const infobox_subtree = ( term ) => {
-    let subtree = `<li href="${term['url']} data-jstree='{"icon":"images/blank.png"}'><b>${term['name']}</b></li>`;
+// Ancillary to reverse date string
+const dpjo_to_url = ( dpjo ) => {
+    let d = dpjo.split('/');
+    let url = d.reverse().join('/');
+    return `https://www.legifrance.gouv.fr/jorf/jo/${url}`;
+}
+
+// Building the main tree HTML
+const infobox_subtree = async ( term ) => {
+    let subtree = `<li data-jstree='{"icon":"images/linkto.png"}' href="${term['url']} data-jstree='{"icon":"images/blank.png"}'><b>${term['name']}</b></li>`;
     let idn, idp;
     // Domains
     subtree += '<li>Domaines<ul>';
@@ -63,7 +83,7 @@ const infobox_subtree = ( term ) => {
 	for( idp in term['domn'][idn] ){
 	    domains.push( term['domn'][idn][idp]['name'] );
 	}
-	let s_domain = `<li href="${ term['domn'][idn][0]['value'] } data-jstree='{"icon":"images/blank.png"}'>${domains.join(' > ')}</li>`;
+	let s_domain = `<li data-jstree='{"icon":"images/linkto.png"}' href="${ term['domn'][idn][0]['value'] } data-jstree='{"icon":"images/blank.png"}'>${domains.join(' > ')}</li>`;
 	subtree += s_domain;
     }
     subtree += '</ul></li>';
@@ -90,15 +110,20 @@ const infobox_subtree = ( term ) => {
 	subtree += `<li data-jstree='{"icon":"images/blank.png"}'>Équivalent étranger: ${term['eetr']['values'].join()}</li>`;
     }
     if( undefined!= term['dpjo'] ){
-	subtree += `<li data-jstree='{"icon":"images/blank.png"}'>Date de parution au JO: ${term['dpjo']['values'].join()}</li>`;
+	subtree += `<li data-jstree='{"icon":"images/linkto.png"}'  href="${dpjo_to_url(term['dpjo']['values'][0])}">Date de parution au JO: ${term['dpjo']['values'].join()}</li>`;
     }
     if( undefined!= term['srce'] ){
 	subtree += `<li data-jstree='{"icon":"images/blank.png"}'>Source: ${term['srce']['values'].join()}</li>`;
     }
+    //
+    let uri = term['url'].split( "uri=" )[1];
+    if( undefined != uri ){
+	subtree += await subtree_related( uri );
+    }
     return subtree;
 }
 
-// Format the TerMef results as an HTML nested list for `jsTree'
+// Formatting TerMef results as an HTML nested list for `jsTree'
 const infobox = async ( data ) => {
     let idn;
     let resp = "<ul>";
@@ -117,6 +142,7 @@ const infobox = async ( data ) => {
 	let t_att_eetr = data['items'][idn]["attributes"].find( att => att['attribute'] == "Équivalent étranger" );
 	let t_att_dpjo = data['items'][idn]["attributes"].find( att => att['attribute'] == "Date de parution au JO" );
 	let t_att_srce = data['items'][idn]["attributes"].find( att => att['attribute'] == "Source" );
+
 	// Filter
 	if( undefined != t_att_name &&
 	    undefined != t_att_domn && t_att_domn["values"].length > 0 &&
@@ -157,7 +183,7 @@ const infobox = async ( data ) => {
 	if( undefined!= data_by_domains[idn]['name'] ){
 	    resp += `<li href="${data_by_domains[idn]['url']}"><a href="${data_by_domains[idn]['url']}">${data_by_domains[idn]['domn'][0][0]['name']}: ${data_by_domains[idn]['name']}</a>`;
 	    // Subtree for a term
-	    resp += `<ul>${infobox_subtree( data_by_domains[idn] )}</ul></li>`;
+	    resp += `<ul>${await infobox_subtree( data_by_domains[idn] )}</ul></li>`;
 	}
     }
     resp += '</ul>';
@@ -202,7 +228,7 @@ const infobox = async ( data ) => {
 //     });
 
 
-
+// Retrieving selected list of domains, set up in the Options page, from Chrome storage
 chrome.storage.sync.get( 'termefselection', (data) => {
     // Set global
     termefselection = data.termefselection;
@@ -216,7 +242,7 @@ chrome.storage.sync.get( 'termefselection', (data) => {
 });
 
 //---------------------------------------------------------------------------------------
-// Attach `enter' key to query execution in the input field
+// Attaching `enter' key to query execution in the input field
 jQuery( '#qtext' ).on( 'keypress', function(e) {
     if(e.which == 13) {
         $('#query').trigger('click');
