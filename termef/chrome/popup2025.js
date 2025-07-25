@@ -1,6 +1,6 @@
 // Termef API types update -- Wednesday, July 23, 2025
 // Chrome variant
-let termefselection;
+let  termefselection;
 
 // Instantiates <ul/> into a jstree and bind events
 const initfill = () => {
@@ -54,7 +54,7 @@ const tree_related = (res) => {
 }
 
 const infobox_subtree = ( term ) => {
-    let subtree = `<li data-jstree='{"icon":"images/blank.png"}'><b>${term['name']}</b></li>`;
+    let subtree = `<li href="${term['url']} data-jstree='{"icon":"images/blank.png"}'><b>${term['name']}</b></li>`;
     let idn, idp;
     // Domains
     subtree += '<li>Domaines<ul>';
@@ -63,7 +63,7 @@ const infobox_subtree = ( term ) => {
 	for( idp in term['domn'][idn] ){
 	    domains.push( term['domn'][idn][idp]['name'] );
 	}
-	let s_domain = `<li data-jstree='{"icon":"images/blank.png"}'>${domains.join(' > ')}</li>`;
+	let s_domain = `<li href="${ term['domn'][idn][0]['value'] } data-jstree='{"icon":"images/blank.png"}'>${domains.join(' > ')}</li>`;
 	subtree += s_domain;
     }
     subtree += '</ul></li>';
@@ -84,6 +84,16 @@ const infobox_subtree = ( term ) => {
 	    subtree += `<li data-jstree='{"icon":"images/blank.png"}'>${term['note']['values'][idn]}</li>`;
 	}
 	subtree += '</ul></li>';
+    }
+    // Additional data
+    if( undefined!= term['eetr'] ){
+	subtree += `<li data-jstree='{"icon":"images/blank.png"}'>Équivalent étranger: ${term['eetr']['values'].join()}</li>`;
+    }
+    if( undefined!= term['dpjo'] ){
+	subtree += `<li data-jstree='{"icon":"images/blank.png"}'>Date de parution au JO: ${term['dpjo']['values'].join()}</li>`;
+    }
+    if( undefined!= term['srce'] ){
+	subtree += `<li data-jstree='{"icon":"images/blank.png"}'>Source: ${term['srce']['values'].join()}</li>`;
     }
     return subtree;
 }
@@ -112,20 +122,24 @@ const infobox = async ( data ) => {
 	    undefined != t_att_domn && t_att_domn["values"].length > 0 &&
 	    undefined != t_att_defn
 	  ){
-	    data_by_domains.push( {
-		'name': t_att_name["values"][0],
-		'domn': t_att_domn["values"],
-		'defn': t_att_defn["values"][0],
-		'urls': t_att_urls,
-		'url' : t_url,
-		'abbr': t_att_abbr,
-		'fabb': t_att_fabb,
-		'empl': t_att_empl,
-		'note': t_att_note,
-		'eetr': t_att_eetr,
-		'dpjo': t_att_dpjo,
-		'srce': t_att_srce
-	    } );
+	    // Filter by top domain according to `termefselection`
+	    if( 0 == termefselection.length ||
+		termefselection.includes( t_att_domn["values"][0][0]['name'] ) ){
+		data_by_domains.push( {
+		    'name': t_att_name["values"][0],
+		    'domn': t_att_domn["values"],
+		    'defn': t_att_defn["values"][0],
+		    'urls': t_att_urls,
+		    'url' : t_url,
+		    'abbr': t_att_abbr,
+		    'fabb': t_att_fabb,
+		    'empl': t_att_empl,
+		    'note': t_att_note,
+		    'eetr': t_att_eetr,
+		    'dpjo': t_att_dpjo,
+		    'srce': t_att_srce
+		} );
+	    }
 	}
     }
     console.log( data_by_domains );
@@ -146,7 +160,6 @@ const infobox = async ( data ) => {
 	    resp += `<ul>${infobox_subtree( data_by_domains[idn] )}</ul></li>`;
 	}
     }
-
     resp += '</ul>';
     // console.log( resp );
     jQuery('#jstree_demo_div').jstree('destroy');
@@ -158,13 +171,37 @@ const infobox = async ( data ) => {
 };
 
 //----------------------------------------------------------------------------------------------
+// Forget about saving last tree as it is likely too long for chrome.storage!
+
+// function getData(sKey) {
+//   return new Promise(function(resolve, reject) {
+//     chrome.storage.local.get(sKey, function(items) {
+//       if (chrome.runtime.lastError) {
+//         console.error(chrome.runtime.lastError.message);
+//         reject(chrome.runtime.lastError.message);
+//       } else {
+//         resolve(items[sKey]);
+//       }
+//     });
+//   });
+// }
+
+
+// getData('color').then(function(item) {
+//     console.log(item);
+// });
+
 // Set up default HTML (see `background.js') or result of last query
-chrome.storage.sync.get("color", ({ color }) => {
-    jQuery('#jstree_demo_div').empty();
-    jQuery('#jstree_demo_div').append(color);
-    jQuery( initfill() );
-    // jQuery('#infobox').val( color );
-});
+// chrome.storage.sync.get("color", 
+//     (data) => {
+// 	console.log( data );
+// 	jQuery('#jstree_demo_div').empty();
+// 	jQuery('#jstree_demo_div').append(data.color);
+// 	jQuery( initfill() );
+// 	// jQuery('#infobox').val( color );
+//     });
+
+
 
 chrome.storage.sync.get( 'termefselection', (data) => {
     // Set global
@@ -196,8 +233,14 @@ jQuery('#query').click( async () => {
 		     success: (data, textStatus, jqXHR ) => {
 			 console.log( data );
 			 let resp = infobox( data );
-			 jQuery('#infobox').val( resp );
-			 chrome.storage.sync.set({ 'color': resp });
+			 // chrome.storage.sync.set({ 'color': resp }).then(
+			 //     () => {
+			 // 	 console.log( "Set color" );
+			 // 	 chrome.storage.sync.get(["color"]).then((result) => {
+			 // 	     console.log( result );
+			 // 	 });
+			 //     }
+			 // );
 		     },
 		     error: ( jqXHR, textStatus, errorThrown ) => {
 			 console.log( errorThrown );
