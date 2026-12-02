@@ -165,6 +165,7 @@ chrome.storage.sync.get("color", ({ color }) => {
     jQuery('#jstree_demo_div').empty();
     jQuery('#jstree_demo_div').append(color);
     jQuery( initfill() );
+    console.log( "storage sync get color" );
     // jQuery('#infobox').val( color );
 });
 
@@ -190,6 +191,7 @@ jQuery( '#qtext' ).on( 'keypress', function(e) {
 
 // When the button is clicked, get the term infobox
 jQuery('#query').click( async () => {
+    console.log("clicked");
     let [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     let color = jQuery('#qtext').val();
     let query = '?q=' + color + '&s=1&mode=exact&field=label';

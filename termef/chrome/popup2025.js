@@ -2,7 +2,10 @@
 // Author: J.-M. Chauvet
 // Versions:
 //     Termef API types update -- Wednesday, July 23, 2025
-let  termefselection;
+//     Revised Wednesday, December 2, 2026
+//     curl https://terminologie.finances.gouv.fr/search/infobox?q=agent | jq ".items[] | .attributes[] | if .attribute==\"Nom\" then .values[0] else empty end "
+
+var  termefselection = [];
 
 // Instantiating <ul/> into a jstree and binding events (double-clicks on item line)
 const initfill = () => {
@@ -232,7 +235,7 @@ const infobox = async ( data ) => {
 chrome.storage.sync.get( 'termefselection', (data) => {
     // Set global
     termefselection = data.termefselection;
-    // console.log( data.termefselection );
+    console.log( data.termefselection );
     if( undefined == termefselection ||	0 == termefselection.length ){
 	jQuery( "#options" ).text( "R\xE9f\xE9rentiels : tous" );
     }
@@ -253,11 +256,12 @@ jQuery( '#qtext' ).on( 'keypress', function(e) {
 jQuery('#query').click( async () => {
     let [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     let color = jQuery('#qtext').val();
-    let query = '?q=' + color + '&s=1&mode=exact&field=label';
+    // let query = '?q=' + color + '&s=1&mode=exact&field=label';
+    let query = '?q=' + color + '&s=1&mode=begin&field=label';
     jQuery.ajax( "https://terminologie.finances.gouv.fr/search/infobox" + query,
 		 {
 		     success: (data, textStatus, jqXHR ) => {
-			 console.log( data );
+			 console.log( "Query TERMEF -> ", data );
 			 let resp = infobox( data );
 			 // chrome.storage.sync.set({ 'color': resp }).then(
 			 //     () => {
